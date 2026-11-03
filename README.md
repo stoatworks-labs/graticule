@@ -21,6 +21,8 @@ with a text burn-in, a moving marker and a frame counter, none of which a PNG ca
 
 It's an FFGL source plugin for Resolume Arena and Avenue.
 
+The [project page](https://stoatworks-labs.com/software/graticule/) has the downloads, the [user guide](https://stoatworks-labs.com/software/graticule/guide/) and the video.
+
 <!-- downloads:start -->
 
 ## Download
