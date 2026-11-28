@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Grey legal 11-step" uniqueId="GT01" className="SW Graticule">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <VideoSource storage="0" name="VideoSource" type="GeneratorVideoSource">
+    <RenderPass name="SW Graticule" type="FFGLGenerator" uniqueTypeId="GT01" uniqueId="9479660369129" baseType="Generator">
+      <Params name="Params">
+        <ParamChoice name="Preset" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Pattern" T="FLOAT" default="0" value="7" storeChoices="0"/>
+        <ParamChoice name="Levels" T="FLOAT" default="0" value="1" storeChoices="0"/>
+        <ParamChoice name="Grid By" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Pitch" T="DOUBLE" default="100" value="100">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Divisions X" T="DOUBLE" default="16" value="16">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Divisions Y" T="DOUBLE" default="9" value="9">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Major Every" T="DOUBLE" default="5" value="5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Tile Width" T="DOUBLE" default="192" value="192">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Tile Height" T="DOUBLE" default="192" value="192">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Module Width" T="DOUBLE" default="96" value="96">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Module Height" T="DOUBLE" default="96" value="96">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Steps" T="DOUBLE" default="11" value="11">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Cell" T="DOUBLE" default="1" value="1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Marker" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Speed" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Marker Size" T="DOUBLE" default="16" value="16">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <Param name="Frame Counter" T="BOOL" default="0" value="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="GT01"/>
+    </RenderPass>
+  </VideoSource>
+</Preset>

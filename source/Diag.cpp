@@ -8,6 +8,8 @@
 
 #if defined( _WIN32 )
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
 #endif
 
 namespace graticule::diag
@@ -73,8 +75,21 @@ void createDirectories( const std::string& path )
 	}
 	CreateDirectoryA( path.c_str(), nullptr );
 #else
-	std::string command = "mkdir -p '" + path + "'";
-	(void)std::system( command.c_str() );
+	// mkdir(2) a component at a time, as the Windows branch does. The Arena
+	// preset installer logs from the plugin's first constructor, which opens the
+	// log, and this used to be std::system( "mkdir -p '...'" ): a shell spawned
+	// from inside the host, milliseconds of a constructor that must take
+	// microseconds (Arena tears the old instance down on another thread while
+	// it builds the next), and a quote anywhere in the path broke it. An
+	// existing directory is EEXIST, ignored.
+	std::string partial;
+	for( char c : path )
+	{
+		if( c == '/' && !partial.empty() )
+			(void)::mkdir( partial.c_str(), 0755 );
+		partial += c;
+	}
+	(void)::mkdir( path.c_str(), 0755 );
 #endif
 }
 

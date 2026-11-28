@@ -1,0 +1,73 @@
+{
+  "SW Graticule": [
+    {
+      "name": "Grey ramp",
+      "params": {
+        "Preset": "Custom",
+        "Pattern": "Greyscale",
+        "Levels": "Full 0-255",
+        "Grid By": "Pitch",
+        "Pitch": 100,
+        "Divisions X": 16,
+        "Divisions Y": 9,
+        "Major Every": 5,
+        "Tile Width": 192,
+        "Tile Height": 192,
+        "Module Width": 96,
+        "Module Height": 96,
+        "Steps": 0,
+        "Cell": 1,
+        "Marker": "Off",
+        "Speed": 0.5,
+        "Marker Size": 16,
+        "Frame Counter": false
+      }
+    },
+    {
+      "name": "Grey legal 11-step",
+      "params": {
+        "Preset": "Custom",
+        "Pattern": "Greyscale",
+        "Levels": "Legal 16-235",
+        "Grid By": "Pitch",
+        "Pitch": 100,
+        "Divisions X": 16,
+        "Divisions Y": 9,
+        "Major Every": 5,
+        "Tile Width": 192,
+        "Tile Height": 192,
+        "Module Width": 96,
+        "Module Height": 96,
+        "Steps": 11,
+        "Cell": 1,
+        "Marker": "Off",
+        "Speed": 0.5,
+        "Marker Size": 16,
+        "Frame Counter": false
+      }
+    },
+    {
+      "name": "LED 500 mm P1-9",
+      "params": {
+        "Preset": "Custom",
+        "Pattern": "LED Tiles",
+        "Levels": "Full 0-255",
+        "Grid By": "Pitch",
+        "Pitch": 100,
+        "Divisions X": 16,
+        "Divisions Y": 9,
+        "Major Every": 5,
+        "Tile Width": 256,
+        "Tile Height": 256,
+        "Module Width": 128,
+        "Module Height": 128,
+        "Steps": 11,
+        "Cell": 1,
+        "Marker": "Off",
+        "Speed": 0.5,
+        "Marker Size": 16,
+        "Frame Counter": false
+      }
+    }
+  ]
+}

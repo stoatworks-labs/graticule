@@ -19,14 +19,21 @@ something between Resolume and the LEDs is scaling the picture, and it isn't the
 picture in this guide is a frame rendered through the plugin's own class by `gttest`, the offline
 harness, rather than captured from Resolume.*
 
-> **Before you rely on this:** it's at **v0.1.0**, the first release. On a Mac, every pattern has
-> been checked pixel by pixel through the plugin's own class in a headless GL context, the RP 219
-> bars against a measurement of ffmpeg's `smptehdbars` at four rasters, and all 69 controls are
-> shown to change the picture. The bundle registers, instantiates and draws in the fleet's own test
-> host, `oxbow`. On Windows it loads and draws in Resolume Arena 7.27.1, on software rendering
-> with no GPU, and 68 of its 69 controls were seen changing the picture there. On a Mac it **hasn't
-> been dropped into a clip in Resolume yet**. *What has been checked*, near the end, has the
-> details. Try it on a spare layer before it goes anywhere near a show.
+> **Before you rely on this:** it's at **v0.1.1**. On a Mac, every pattern has been checked pixel
+> by pixel through the plugin's own class in a headless GL context, the RP 219 bars against a
+> measurement of ffmpeg's `smptehdbars` at four rasters, and all 69 controls are shown to change
+> the picture. The bundle registers, instantiates and draws in the fleet's own test host, `oxbow`.
+> v0.1.1 has been loaded into a clip in Resolume Arena 7.29 on a Mac, where every preset in
+> Resolume's own menu is listed and sets exactly what it should, though nobody has read its output
+> pixel by pixel there yet. On Windows v0.1.0 loads and draws in Resolume Arena 7.27.1, on software
+> rendering with no GPU, and 68 of its 69 controls were seen changing the picture there; v0.1.1 on
+> Windows: WINDOWS_PENDING. *What has been checked*, near the end, has the details. Try it on a
+> spare layer before it goes anywhere near a show.
+>
+> **v0.1.1** fixes the **Frame Counter**, which in Resolume counted every time Resolume drew the
+> frame (two or three times a frame, more with monitors open), so a latency measured in frames
+> came out two or three times too long. It also adds sixteen presets to Resolume's own preset
+> menu (see *Presets*).
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
 
@@ -484,7 +491,10 @@ label, so the burn-in, which defaults to the top-left, doesn't cover them.
 - **Frame Counter:** adds a line to the burn-in like `F000045  0.75s`, which is the number of frames
   this clip has drawn since it was created, in six digits that go round after 999,999, and the
   seconds on its clock, to two decimal places (default off). It shows even with Burn-in off, and
-  takes its position, size and plate from the Burn-in group.
+  takes its position, size and plate from the Burn-in group. Resolume draws each frame more than
+  once (for its preview, its output and its thumbnails), and the counter counts the frame once
+  however many times it's drawn, so the preview and the output show the same number. Before
+  v0.1.1 it counted every draw, and in Resolume ran two or three times fast.
 
 A bar crossing sideways is also the quickest way to spot tearing. If part of the screen is showing
 a different frame from the rest, the bar comes out with a step in it.
@@ -524,6 +534,11 @@ What that measures is the delay between the two screens, in frames the compositi
 the monitor has a delay of its own, the answer is the wall's delay on top of it. The counter counts
 the frames one clip has drawn, so both screens have to be showing the same clip; two clips of SW
 Graticule count separately.
+
+> **Measured with v0.1.0?** In Resolume its frame counter went up two or three times a frame (once
+> for each time Resolume drew it), so a delay read off it in frames is two or three times what it
+> really was. The seconds were right, so the seconds' difference is still a good reading. Measure
+> again with v0.1.1 if you need it in frames.
 
 ---
 
@@ -581,15 +596,45 @@ Every preset sets all seventeen of these, either to the values in the table or t
 **Tile Width**, **Tile Height**, **Module Width**, **Module Height**, **Steps**, **Cell**,
 **Marker**, **Speed**, **Marker Size** and **Frame Counter**.
 
+### In Resolume's own preset menu
+
+From v0.1.1 the same thirteen are also in **Resolume's own preset menu**, the dropdown at the top
+of the source's panel, along with three that are only there:
+
+| Preset | What it sets |
+| --- | --- |
+| **Grey ramp** | The continuous greyscale ramp (Steps 0) at full range, for banding. |
+| **Grey legal 11-step** | The eleven-step wedge at legal range, 16-235. |
+| **LED 500 mm P1-9** | 256 × 256 cabinets with 128 × 128 modules (250 mm). |
+
+Resolume leaves full stops out of a preset's name in that menu, so a pitch's decimal point is
+written as a hyphen there: **LED 500 mm P2-6**, **LED 500 mm P2-9**, **LED 500 mm P3-9**, **LED
+1000 mm P2-6** and **LED 500 mm P1-9**. The Preset control still says P2.6, P2.9 and P3.9.
+
+Picking one of the thirteen from Resolume's menu sets the Preset control to it *and* types its
+seventeen values into the inspector, so the inspector tells the truth for once. The three extras
+set Preset to **Custom** and type their seventeen values in, which is what Custom reads. Either
+way they leave the colours, line widths, switches, origin and burn-in where you put them.
+
+There's nothing to install. The first time Arena or Avenue loads Graticule, it writes them into
+`Documents/Resolume Arena/Presets/Sources/SW Graticule/` (Avenue's own folder in Avenue), before
+Resolume reads that folder, so they're there on the first launch. They're ordinary Resolume
+presets: Graticule only ever replaces one it wrote and you haven't touched. Edit one and your
+version stays, delete one and it stays gone; delete the whole `SW Graticule` folder to get them all
+back. To stop Graticule writing anything there, set the environment variable
+`STOATWORKS_ARENA_PRESETS=off`.
+
 ### A preset is an override
 
-Resolume doesn't accept value changes from a plugin, so a preset can't move the inspector's
-controls to its own values. Instead, while Preset is on anything but **Custom**, the plugin reads
+Resolume doesn't reliably accept value changes from a plugin (Arena 7.29 takes them, but only
+while the layer is rendering), so a preset doesn't try to move the inspector's controls to its own
+values. Instead, while Preset is on anything but **Custom**, the plugin reads
 the preset's value for each of those seventeen controls every frame and ignores the inspector's. So
 while a preset is selected:
 
-- **The inspector's numbers for those seventeen aren't what's drawing.** With LED 500 mm P2.9
-  selected, Tile Width can say 192 all day long; the cabinets are 168.
+- **The inspector's numbers for those seventeen aren't what's drawing**, unless the preset came
+  from Resolume's own menu, which types them in. With LED 500 mm P2.9 picked from the Preset
+  control, Tile Width can say 192 all day long; the cabinets are 168.
 - **Changing one of them does nothing.** Switching Frame Counter on, choosing a Marker or setting
   Levels to Legal does nothing on screen under any preset but Latency sweep (or SMPTE legal, for
   Levels).
@@ -606,7 +651,7 @@ sweep across it, are all jobs for Custom.
 
 ## The About group
 
-The last group, **About**, has the plugin's name, version, licence and maker (`Graticule v0.1.0 -
+The last group, **About**, has the plugin's name, version, licence and maker (`Graticule v0.1.1 -
 MIT - Stoatworks Labs, stoatworks-labs.com`), and four buttons that open this guide, the project
 page, the source on GitHub and the support page in your browser.
 
@@ -639,6 +684,17 @@ you're on the alignment chart, whose colours are the Grid group's Major Colour a
 
 **Frame Counter or the marker won't come on.** A preset other than Latency sweep is selected. Set
 Preset to Custom.
+
+**The frame counter goes up two or three at a time, or the preview and the output show different
+numbers.** That's v0.1.0, which counted every time Resolume drew the frame. Update to v0.1.1.
+
+**The presets aren't in Resolume's own preset menu.** They're written when Arena or Avenue starts
+with Graticule installed, so if you installed it while Resolume was running, restart it. One
+you've deleted stays deleted: delete the whole `SW Graticule` folder to get them back. If
+`STOATWORKS_ARENA_PRESETS` is set to `off`, nothing is written.
+
+**An LED preset in Resolume's menu says P2-6, not P2.6.** That's Resolume: it leaves full stops out
+of a preset's name, so the decimal point is written as a hyphen.
 
 **The frame counter stays on with Burn-in off.** It has its own switch, Frame Counter, in the
 Motion group.
@@ -683,7 +739,8 @@ There's a file per day, named for the day Resolume loaded the plugin. It records
 plugin loads; the GL vendor, renderer and version as each clip sets itself up; whether the pattern
 shader wouldn't compile or the font texture wouldn't upload, with the GL error; what unit the host's
 clock turned out to be in; and a line whenever a clip starts drawing a different pattern, size or
-level range, such as `drawing GRID at 1920x1080 full range`. Each clip's lines are tagged with its
+level range, such as `drawing GRID at 1920x1080 full range`; and, in Arena or Avenue, a line saying
+which presets it wrote into Resolume's own menu and which it left alone. Each clip's lines are tagged with its
 own number, `[1]`, `[2]` and so on, so that several clips don't read like one very confused one. It
 writes when something changes rather than every frame, so a wall that's been black for an hour is
 one line, not a hundred and eighty thousand.
@@ -694,7 +751,8 @@ If you're reporting a bug, it's the most useful thing to attach.
 
 ## Known limits
 
-- **It hasn't run inside Resolume on a Mac yet**, and on Windows only on software rendering; see
+- **Its output hasn't been read pixel by pixel inside Resolume**: on a Mac v0.1.1 has been loaded
+  into a clip and its presets checked, and on Windows it has only run on software rendering; see
   *What has been checked*.
 - **The cabinet labels count from the raster's corner**, not from the origin, so a wall that
   doesn't start at 0, 0 doesn't start at A1.
@@ -747,10 +805,20 @@ on Metal) and reads the pixels back.
   draw call.
 - **The presets.** `gttest --defaults` shows the first preset is the plugin's defaults, that a
   preset overrides the controls it sets and that Custom hands them back; `tools/check_presets.py`
-  checks every row is the right width and kind.
+  checks every row is the right width and kind. The repository's verify script also checks that
+  Resolume's own preset menu is built from the same table.
+- **Drawn as Resolume draws it.** `gttest --repeat 3` draws every frame three times at the same
+  time, as Resolume does for its preview, output and thumbnails. Twelve frames of the marker and the
+  frame counter come out byte for byte the same as the same twelve drawn once.
+- **Leaving Resolume's drawing alone.** `gttest --glstate` gives the plugin a host's OpenGL state
+  and checks it's handed back as it was found, after the plugin sets up and after it draws.
 - **In a host.** The universal bundle registers, instantiates and renders 120 frames in `oxbow`, the
   fleet's FFGL test host.
-- **In Resolume on Windows.** The x64 build loads, registers as a source and draws in Resolume Arena
+- **In Resolume on a Mac.** v0.1.1, a local build, loaded into a clip in Resolume Arena 7.29 and
+  driven through Arena's own REST API: all sixteen presets in Resolume's own menu are listed, each
+  sets exactly the values it should, and a contact sheet of them looked right. That check reads
+  values back; it doesn't look at pixels.
+- **In Resolume on Windows.** v0.1.0's x64 build loads, registers as a source and draws in Resolume Arena
   7.27.1 on win-lab, a Windows machine with no GPU (Mesa's llvmpipe does the rendering), at the
   composition's own 1280 × 720. All 75 parameters, the About block included, are there with the
   names, order, types, ranges and defaults declared, and Arena's log stays clean. The fleet's Arena
@@ -759,16 +827,18 @@ on Metal) and reads the pixels back.
   1-pixel line sits on the outermost pixels, which Arena's 320 × 240 thumbnail never samples. On the
   first run Module Width and Module Height read dead for the same reason (at the module size
   checked, every module line fell between the pixels the thumbnail reads), and a module of 5 px
-  showed them working. Software rendering says nothing about a GPU or about speed.
+  showed them working. Software rendering says nothing about a GPU or about speed. v0.1.1 on
+  Windows: WINDOWS_PENDING.
 - **This guide.** Every number and picture in it was read off a render of the current build: the
   LED examples' edges and module lines, the code values in the tables, the marker's position and
   speed, the burn-in's limits and the preset override.
 
 What hasn't been checked:
 
-- **Resolume on macOS.** The bundle has been in Arena 7.27.1's Extra Effects folder on my Mac since
-  September and has never been dropped into a clip. Its panel in Resolume, Resolume's clock driving
-  the marker, and the raster Resolume hands it are all untried there.
+- **Resolume's output, pixel by pixel.** On a Mac v0.1.1 has been loaded into a clip in Arena 7.29
+  and its presets checked, but nobody has read what it draws there pixel by pixel, timed the marker
+  against Resolume's clock, or read the frame counter off a real output. The counter's fix is
+  proved in `gttest`.
 - **Resolume on a GPU, or on Windows with one.** Arena has only run it on software rendering.
 - **A real wall, projector or SDI chain.** The patterns are right as pixels. What a particular
   processor or display does with them is the thing they're for, and none has been looked at

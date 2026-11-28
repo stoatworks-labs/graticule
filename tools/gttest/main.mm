@@ -12,12 +12,17 @@
 //   --names                 no parameter name over FFGL's 16 characters
 //   --list                  the fleet's parameter listing, for tools/sweep.py
 //   --pixels                render each pattern and check specific pixels
+//   --glstate               the host's GL state is handed back as it was found
 //   --out f.png [--size WxH] [--frames N] [--set Name=value ...]
 //                           render a frame, for eyes
 //   --batch jobs.tsv        render many frames with one compiled shader, for
 //                           tools/sweep.py
 //   --pipe [--size WxH] [--fps N] [--frames N] [--script cues.txt]
 //                           raw RGBA frames on stdout, for the video pipeline
+//   --repeat N              (with --out or --pipe) draw every frame N times
+//                           at the same time, as Resolume does for its
+//                           preview, output and thumbnails; the picture must
+//                           be byte-identical to --repeat 1
 //
 // GTTEST_SOFTWARE=1 forces Apple's software renderer, which a GPU-less CI
 // runner falls back to.
@@ -230,17 +235,23 @@ Image readBack( const Target& t )
 	return img;
 }
 
-Image renderAt( GraticulePlugin& p, const Target& t, double seconds )
+/// One instant, drawn `draws` times the way Resolume draws it -- SetTime with
+/// the same time before each of the preview, the output and the thumbnails --
+/// and the last of them read back.
+Image renderAt( GraticulePlugin& p, const Target& t, double seconds, int draws = 1 )
 {
 	ProcessOpenGLStruct gl = {};
 	gl.HostFBO             = t.fbo;
-	glBindFramebuffer( GL_FRAMEBUFFER, t.fbo );
-	glViewport( 0, 0, t.w, t.h );
-	glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-	glClear( GL_COLOR_BUFFER_BIT );
-	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
-	p.SetTime( seconds );
-	p.ProcessOpenGL( &gl );
+	for( int d = 0; d < std::max( 1, draws ); ++d )
+	{
+		glBindFramebuffer( GL_FRAMEBUFFER, t.fbo );
+		glViewport( 0, 0, t.w, t.h );
+		glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+		glClear( GL_COLOR_BUFFER_BIT );
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+		p.SetTime( seconds );
+		p.ProcessOpenGL( &gl );
+	}
 	return readBack( t );
 }
 
@@ -1037,6 +1048,192 @@ int runPixels()
 }
 
 //---------------------------------------------------------------------------
+// --glstate
+//
+// A plugin draws in the host's context, between the host's own draws, so
+// whatever it changes and leaves changed is the host's problem next: blending
+// left off, a different texture unit active, the host's texture unbound from
+// under it. So the host's state is set to something no plugin would choose --
+// blending on with its own function, depth testing on, unit 3 active with a
+// texture of the host's on units 0 and 3, a program and a VAO of its own, an
+// offset viewport, an odd clear colour and unpack alignment -- and every item
+// is read back after InitGL (the font upload) and after a draw, each judged
+// against the state it started from. The picture drawn under that state must
+// also be the picture drawn under a clean one.
+//---------------------------------------------------------------------------
+namespace
+{
+struct GlState
+{
+	GLint   drawFbo = 0, readFbo = 0, program = 0, vao = 0, active = 0, unit0 = 0, unit3 = 0, align = 0;
+	GLint   viewport[ 4 ] = {};
+	GLint   blendSrc = 0, blendDst = 0;
+	GLfloat clear[ 4 ] = {};
+	bool    blend = false, depth = false;
+
+	static GlState Read()
+	{
+		GlState s;
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &s.drawFbo );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &s.readFbo );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &s.program );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &s.vao );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &s.active );
+		glActiveTexture( GL_TEXTURE0 );
+		glGetIntegerv( GL_TEXTURE_BINDING_2D, &s.unit0 );
+		glActiveTexture( GL_TEXTURE3 );
+		glGetIntegerv( GL_TEXTURE_BINDING_2D, &s.unit3 );
+		glActiveTexture( static_cast< GLenum >( s.active ) );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &s.align );
+		glGetIntegerv( GL_VIEWPORT, s.viewport );
+		glGetIntegerv( GL_BLEND_SRC_RGB, &s.blendSrc );
+		glGetIntegerv( GL_BLEND_DST_RGB, &s.blendDst );
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, s.clear );
+		s.blend = glIsEnabled( GL_BLEND ) == GL_TRUE;
+		s.depth = glIsEnabled( GL_DEPTH_TEST ) == GL_TRUE;
+		return s;
+	}
+};
+
+std::string ints( const GLint* v, int n )
+{
+	std::string s;
+	for( int i = 0; i < n; ++i )
+		s += ( i ? "," : "" ) + std::to_string( v[ i ] );
+	return s;
+}
+
+/// One line per item; returns how many differ.
+int CompareGl( const char* phase, const GlState& want, const GlState& got )
+{
+	int bad = 0;
+	auto item = [ & ]( const char* name, bool same, const std::string& w, const std::string& g ) {
+		Check( same, std::string( phase ) + ": " + name + ( same ? " " + w : " was " + w + ", left " + g ) );
+		bad += same ? 0 : 1;
+	};
+	auto one = [ & ]( const char* name, GLint w, GLint g ) { item( name, w == g, std::to_string( w ), std::to_string( g ) ); };
+	one( "draw framebuffer", want.drawFbo, got.drawFbo );
+	one( "read framebuffer", want.readFbo, got.readFbo );
+	one( "program", want.program, got.program );
+	one( "vertex array", want.vao, got.vao );
+	one( "active texture unit", want.active - GL_TEXTURE0, got.active - GL_TEXTURE0 );
+	one( "unit 0 texture", want.unit0, got.unit0 );
+	one( "unit 3 texture", want.unit3, got.unit3 );
+	one( "unpack alignment", want.align, got.align );
+	item( "viewport", std::equal( want.viewport, want.viewport + 4, got.viewport ), ints( want.viewport, 4 ),
+		  ints( got.viewport, 4 ) );
+	item( "blending", want.blend == got.blend, want.blend ? "on" : "off", got.blend ? "on" : "off" );
+	item( "blend function", want.blendSrc == got.blendSrc && want.blendDst == got.blendDst,
+		  std::to_string( want.blendSrc ) + "/" + std::to_string( want.blendDst ),
+		  std::to_string( got.blendSrc ) + "/" + std::to_string( got.blendDst ) );
+	item( "depth test", want.depth == got.depth, want.depth ? "on" : "off", got.depth ? "on" : "off" );
+	item( "clear colour", std::equal( want.clear, want.clear + 4, got.clear ), "0.1,0.2,0.3,0.4", "changed" );
+	return bad;
+}
+
+GLuint HostProgram()
+{
+	const char* vs = "#version 150\nvoid main() { gl_Position = vec4( 0.0, 0.0, 0.0, 1.0 ); }\n";
+	const char* fs = "#version 150\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+	auto stage = []( GLenum type, const char* src ) {
+		GLuint s = glCreateShader( type );
+		glShaderSource( s, 1, &src, nullptr );
+		glCompileShader( s );
+		return s;
+	};
+	GLuint p = glCreateProgram();
+	glAttachShader( p, stage( GL_VERTEX_SHADER, vs ) );
+	glAttachShader( p, stage( GL_FRAGMENT_SHADER, fs ) );
+	glLinkProgram( p );
+	GLint linked = 0;
+	glGetProgramiv( p, GL_LINK_STATUS, &linked );
+	return linked ? p : 0;
+}
+} // namespace
+
+int runGlState()
+{
+	std::printf( "the host's GL state, handed back as it was found\n\n" );
+	Host host;
+	if( !host.Open( 160, 90 ) )
+		return 1;
+	const Target& t = host.target;
+
+	// The host's own objects.
+	GLuint tex0 = 0, tex3 = 0, vao = 0;
+	glGenTextures( 1, &tex0 );
+	glGenTextures( 1, &tex3 );
+	glGenVertexArrays( 1, &vao );
+	const GLuint prog = HostProgram();
+	Check( prog != 0, "the host's own program links" );
+
+	auto hostState = [ & ]() {
+		glBindFramebuffer( GL_FRAMEBUFFER, t.fbo );
+		glActiveTexture( GL_TEXTURE0 );
+		glBindTexture( GL_TEXTURE_2D, tex0 );
+		glActiveTexture( GL_TEXTURE3 );
+		glBindTexture( GL_TEXTURE_2D, tex3 );
+		glUseProgram( prog );
+		glBindVertexArray( vao );
+		glViewport( 3, 5, 40, 20 );
+		glEnable( GL_BLEND );
+		glBlendFunc( GL_SRC_ALPHA, GL_ONE );
+		glEnable( GL_DEPTH_TEST );
+		glClearColor( 0.1f, 0.2f, 0.3f, 0.4f );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 8 );
+	};
+
+	int bad = 0;
+	{
+		GraticulePlugin plugin;
+		plugin.ForceSecondsClock();
+		FFGLViewportStruct vp = { 0, 0, static_cast< FFUInt32 >( t.w ), static_cast< FFUInt32 >( t.h ) };
+
+		hostState();
+		const GlState before = GlState::Read();
+		if( plugin.InitGL( &vp ) != FF_SUCCESS )
+			std::printf( "  InitGL FAILED\n" );
+		bad += CompareGl( "InitGL", before, GlState::Read() );
+		std::printf( "\n" );
+
+		// The pattern under the host's state: the target cleared first (glClear
+		// ignores the viewport), the plugin's own viewport and blend for the draw.
+		plugin.SetFloatParameter( PT_PATTERN, 3.0f );// the grid: lines, labels off
+		hostState();
+		glClear( GL_COLOR_BUFFER_BIT );
+		const GlState       drawBefore = GlState::Read();
+		ProcessOpenGLStruct gl         = {};
+		gl.HostFBO                     = t.fbo;
+		plugin.SetTime( 0.0 );
+		plugin.ProcessOpenGL( &gl );
+		bad += CompareGl( "draw", drawBefore, GlState::Read() );
+		std::printf( "\n" );
+
+		glDisable( GL_BLEND );
+		glDisable( GL_DEPTH_TEST );
+		glUseProgram( 0 );
+		glBindVertexArray( 0 );
+		const Image underHost = readBack( t );
+
+		// The same instant on a fresh instance under a clean state.
+		Instance clean( t.w, t.h );
+		clean.set( PT_PATTERN, 3.0f );
+		const Image plain = renderAt( clean.plugin, t, 0.0 );
+		Check( underHost.px == plain.px, "the picture under the host's state is the picture under a clean one" );
+		plugin.DeInitGL();
+	}
+	glDeleteTextures( 1, &tex0 );
+	glDeleteTextures( 1, &tex3 );
+	glDeleteVertexArrays( 1, &vao );
+	if( prog != 0 )
+		glDeleteProgram( prog );
+
+	std::printf( "\n  %d of 26 state items changed\n", bad );
+	std::printf( "\n  %s\n", failures == 0 ? "PASS" : "FAIL" );
+	return failures == 0 ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
 // --out
 //---------------------------------------------------------------------------
 using Sets = std::vector< std::pair< std::string, std::string > >;
@@ -1069,7 +1266,7 @@ bool applySets( GraticulePlugin& plugin, const Sets& sets )
 	return true;
 }
 
-int runOut( const std::string& path, int w, int h, int frames, const Sets& sets )
+int runOut( const std::string& path, int w, int h, int frames, int repeat, const Sets& sets )
 {
 	Host host;
 	if( !host.Open( w, h ) )
@@ -1079,7 +1276,7 @@ int runOut( const std::string& path, int w, int h, int frames, const Sets& sets 
 		return 1;
 	Image img;
 	for( int f = 0; f < std::max( 1, frames ); ++f )
-		img = renderAt( i.plugin, host.target, f / 60.0 );
+		img = renderAt( i.plugin, host.target, f / 60.0, repeat );
 	if( !writePng( path, w, h, img.px ) )
 	{
 		std::printf( "could not write %s\n", path.c_str() );
@@ -1320,7 +1517,7 @@ float valueAt( const Track& track, int frame )
 	return track.back().second;
 }
 
-int runPipe( int w, int h, double fps, int frames, const std::string& scriptPath, const Sets& sets )
+int runPipe( int w, int h, double fps, int frames, int repeat, const std::string& scriptPath, const Sets& sets )
 {
 	// A reader that stops early -- `head -c`, ffmpeg's own -t -- would
 	// otherwise kill this process with SIGPIPE. Ignored, the write fails and
@@ -1415,7 +1612,7 @@ int runPipe( int w, int h, double fps, int frames, const std::string& scriptPath
 	{
 		for( const auto& track : automation )
 			plugin.SetFloatParameter( track.first, valueAt( track.second, f ) );
-		const Image img = renderAt( plugin, target, f / fps );
+		const Image img = renderAt( plugin, target, f / fps, repeat );
 
 		size_t written = 0;
 		while( written < img.px.size() )
@@ -1443,7 +1640,7 @@ int runPipe( int w, int h, double fps, int frames, const std::string& scriptPath
 int main( int argc, char** argv )
 {
 	std::string out, scriptPath;
-	int         w = 640, h = 360, frames = 1;
+	int         w = 640, h = 360, frames = 1, repeat = 1;
 	bool        pipe = false, sizeGiven = false, framesGiven = false;
 	double      fps = 60.0;
 	Sets        sets;
@@ -1464,6 +1661,8 @@ int main( int argc, char** argv )
 			return runList();
 		if( arg == "--pixels" )
 			return runPixels();
+		if( arg == "--glstate" )
+			return runGlState();
 		if( arg == "--batch" && a + 1 < argc )
 			return runBatch( argv[ a + 1 ] );
 		if( arg == "--out" && a + 1 < argc )
@@ -1482,6 +1681,8 @@ int main( int argc, char** argv )
 			scriptPath = argv[ ++a ];
 		else if( arg == "--frames" && a + 1 < argc )
 			frames = std::atoi( argv[ ++a ] ), framesGiven = true;
+		else if( arg == "--repeat" && a + 1 < argc )
+			repeat = std::max( 1, std::atoi( argv[ ++a ] ) );
 		else if( arg == "--set" && a + 1 < argc )
 		{
 			const std::string kv = argv[ ++a ];
@@ -1495,12 +1696,15 @@ int main( int argc, char** argv )
 		}
 	}
 	if( pipe )
-		return runPipe( sizeGiven ? w : 1920, sizeGiven ? h : 1080, fps, framesGiven ? frames : 0, scriptPath, sets );
+		return runPipe( sizeGiven ? w : 1920, sizeGiven ? h : 1080, fps, framesGiven ? frames : 0, repeat, scriptPath,
+						sets );
 	if( !out.empty() )
-		return runOut( out, w, h, frames, sets );
+		return runOut( out, w, h, frames, repeat, sets );
 	std::printf( "usage: gttest --font | --colours | --bars fixture.json | --defaults | --names | --list | --pixels\n"
-				 "       gttest --out f.png [--size WxH] [--frames N] [--set Name=value ...]\n"
-				 "       gttest --pipe [--size WxH] [--fps N] [--frames N] [--script cues.txt] [--set Name=value ...]\n"
+				 "       gttest --glstate\n"
+				 "       gttest --out f.png [--size WxH] [--frames N] [--repeat N] [--set Name=value ...]\n"
+				 "       gttest --pipe [--size WxH] [--fps N] [--frames N] [--repeat N] [--script cues.txt]\n"
+				 "                     [--set Name=value ...]\n"
 				 "       gttest --batch jobs.tsv\n" );
 	return 2;
 }

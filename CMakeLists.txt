@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(Graticule
-    VERSION 0.1.0
+    VERSION 0.1.1
     LANGUAGES CXX
 )
 
@@ -87,12 +87,21 @@ add_library(graticule_core OBJECT
     source/Render.cpp
     source/Graticule.h
     source/Graticule.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(graticule_core PUBLIC source)
 target_link_libraries(graticule_core PUBLIC ffgl::sdk)
 target_compile_definitions(graticule_core PUBLIC GRATICULE_VERSION="${PROJECT_VERSION}")
 set_target_properties(graticule_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# GT01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(graticule_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" GT01)
 
 find_package(Threads REQUIRED)
 target_link_libraries(graticule_core PUBLIC Threads::Threads)
@@ -172,12 +181,16 @@ if(GRATICULE_BUILD_TOOLS AND APPLE)
     add_test(NAME defaults COMMAND gttest --defaults)
     add_test(NAME names    COMMAND gttest --names)
     add_test(NAME pixels   COMMAND gttest --pixels)
+    add_test(NAME glstate  COMMAND gttest --glstate)
 
     # A hang fails here, by name, instead of running the CI job out of time.
     # The five that never touch GL take milliseconds. --pixels compiles the
     # pattern shader once for each of its seven fresh instances: 0.2 s on a
     # GPU, 75 s under GTTEST_SOFTWARE=1 on an M4 Max, 163 s on GitHub's macOS
     # runner -- so its ceiling sits about three times over the runner.
+    # --glstate compiles it twice (the plugin under the host's state, and a
+    # clean instance to compare against).
     set_tests_properties(font colours bars defaults names PROPERTIES TIMEOUT 30)
     set_tests_properties(pixels PROPERTIES TIMEOUT 480)
+    set_tests_properties(glstate PROPERTIES TIMEOUT 240)
 endif()

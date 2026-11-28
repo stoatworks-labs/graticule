@@ -27,8 +27,12 @@
 
     Every `ffglex::Scoped*` binding clears to 0 on scope exit rather than
     restoring what was there, so they are no help for handing the context back
-    to a host that had its own state. The state this touches is put back by
-    hand at the end of `Draw`.
+    to a host that had its own state. So `Draw` reads what it is about to
+    change -- the framebuffers, the program, the VAO, the active texture unit
+    and unit 0's texture, the viewport, blending and depth testing -- and puts
+    it back as it found it, and `InitGL` does the same for the texture binding
+    and unpack alignment it touches uploading the font. v0.1.0 cleared them
+    instead and left blending off; `gttest --glstate` is the check.
 */
 namespace graticule
 {

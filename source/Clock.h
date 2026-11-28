@@ -30,15 +30,35 @@
 
     Until it is settled, and for a host that never calls `SetTime`, the real
     clock is used: wrong in origin, right in rate.
+
+    ## The same instant, drawn again
+
+    Resolume draws each instant more than once -- the preview, the output, a
+    thumbnail -- calling `SetTime` with the same time before each (measured in
+    Arena 7.29 across the fleet). So a draw is not a frame. `Tick` says which
+    draws are repeats: a host time that moved by less than `kRepeatSeconds`,
+    up to `kMaxRepeats` of them in a row. On a repeat nothing moves -- not
+    `Seconds()`, not the last host time, not the vote -- and the caller draws
+    the same instant again without counting it. Measured on the host's own
+    numbers, so it works before the unit is decided (a step of exactly zero is
+    zero in any unit; undecided is read as seconds, which is the stricter
+    test on a milliseconds host), and decided before the vote, which must not
+    see a repeat either: its wall-clock step would be a few hundred
+    microseconds into the frame instead of the frame.
+
+    More than `kMaxRepeats` in a row is a clock that has stopped, not an
+    instant drawn several times, so every draw counts again from there.
 */
 namespace graticule
 {
 class Clock
 {
 public:
-	/// Call once per frame, before reading `Seconds()`. `hostTime` is whatever
-	/// the host last handed to `SetTime`, or negative if it never has.
-	void Tick( double hostTime, bool hostTimeSeen );
+	/// Call once per draw, before reading `Seconds()`. `hostTime` is whatever
+	/// the host last handed to `SetTime`; `hostTimeSeen` is false until it
+	/// has. Returns false when this draw is the instant before drawn again,
+	/// in which case nothing has moved and the draw is not a new frame.
+	bool Tick( double hostTime, bool hostTimeSeen );
 
 	/// Elapsed time in real seconds.
 	double Seconds() const { return mSeconds; }
@@ -51,6 +71,17 @@ public:
 
 private:
 	static constexpr int kVotesNeeded = 4;
+
+	/// Closer together than this is the same instant drawn again. Half a
+	/// millisecond is 2000 fps, which no real frame rate reaches, and a host
+	/// repeating an instant hands over exactly the same time anyway.
+	static constexpr double kRepeatSeconds = 0.0005;
+
+	/// More repeats in a row than any host draws one instant for. Past this
+	/// the clock has stopped, and every draw counts again.
+	static constexpr int kMaxRepeats = 8;
+
+	int mRepeatRun = 0;
 
 	double mScale        = 0.0;///< 0 until decided; then 1.0 or 0.001
 	double mSeconds      = 0.0;

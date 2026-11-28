@@ -8,14 +8,22 @@ solid, greyscale and pixel check, with a burn-in, a motion marker and a frame co
 
 ## Status
 
-Built 2026-09-17, released as v0.1.0 on 2026-10-20. Every check in `tools/verify.sh`
-passes on macOS: the font, the RP 219 colours and geometry against ffmpeg's measurement,
-the pixel checks, `--pipe`, the preset table, the dead-control sweep, the demo's shader and
-wasm drift check, registration, lipo, plist, ad-hoc codesign and oxbow.
+Built 2026-09-17, released as v0.1.0 on 2026-10-20; v0.1.1 (2026-11-28) fixes the Frame
+Counter under Resolume's repeat draws and the GL state handed back, and adds presets to
+Resolume's own menu. Every check in `tools/verify.sh` passes on macOS, 25 with oxbow: the
+font, the RP 219 colours and geometry against ffmpeg's measurement, the pixel checks,
+`--pipe`, the host step (a frame drawn three times is the frame drawn once; `--glstate`),
+the preset table, the dead-control sweep, the demo's shader and wasm drift check,
+registration, lipo, plist, ad-hoc codesign, oxbow, and Resolume's preset menu against the
+Preset control.
 
-On Windows, CI's MSVC build passed the fleet's Arena gate on win-lab (Arena 7.27.1, Mesa
-llvmpipe): 9 checks pass, 68 of 69 controls live, none dead. **It has never been dropped
-into a clip in Arena on macOS**, and no real wall, projector or SDI chain has seen it.
+On Windows, v0.1.0 (CI's MSVC build) passed the fleet's Arena gate on win-lab (Arena 7.27.1,
+Mesa llvmpipe): 9 checks pass, 68 of 69 controls live, none dead. v0.1.1 on Windows:
+WINDOWS_PENDING. On macOS, v0.1.1 has been loaded into a clip in Arena 7.29 through its REST
+API: all sixteen presets in Resolume's menu listed and applying exactly what
+`presets/arena.json` asks for (`arena_presets.py check`), and a contact sheet that looked
+right. Nobody has read its output pixel by pixel in Arena, and no real wall, projector or
+SDI chain has seen it.
 
 **The gate sees a thumbnail, not the output.** Arena's 320×240 thumbnail of a 1280×720
 composition reads pixels 1-2 of every 4, so a 1 px line on a multiple of 4, or on the
@@ -39,6 +47,87 @@ DEAD: render with `gttest --out --size 1280x720` and average pixels 1-2 of each 
   converts parameters into the shader's units (integer pixels, top-down). If a pattern is
   wrong, the fix is in GLSL.
 
+## A draw is not a frame
+
+Resolume draws each instant two or three times (its preview, its output, its thumbnails,
+and once more for each monitor showing the clip), calling `SetTime` with the same time
+before each; measured in Arena 7.29 across the fleet. v0.1.0 incremented `mFrame` on every
+`ProcessOpenGL`, so in Resolume the Frame Counter ran two or three times fast, faster still
+with monitors open, and a latency read off it in frames came out that many times too long.
+The seconds reading was always right, because it is the host's time. The user guide had
+promised "the number of frames this clip has drawn", which only became true in Arena with
+v0.1.1.
+
+`Clock::Tick` now returns false on a repeat: a host time that moved by less than
+`kRepeatSeconds` (0.0005 s, the fleet's figure) since the last new instant, at most
+`kMaxRepeats` (8) in a row. It is judged on the host's own numbers before the unit is known
+(a step of zero is zero in any unit; undecided is read as seconds, the stricter test on a
+milliseconds host), and before the unit vote, which must not see a repeat either: its
+wall-clock step would be a few hundred microseconds into the frame instead of the frame. On
+a repeat nothing moves, and `ProcessOpenGL` draws `mShown`, the number the last new instant
+showed, so every view of one instant reads the same frame. More than eight in a row is a
+stopped clock, and every draw counts again from there.
+
+`gttest --repeat N` (with `--out` or `--pipe`) draws every frame N times with the whole host
+sequence, `SetTime` included. verify.sh's `host` step pipes twelve frames of the marker and
+the counter at `--repeat 1` and `--repeat 3` and requires the same bytes. A check that pins
+a frame count would hide a regression here, which is why it is a separate mode.
+
+## Hand the host its GL state back
+
+The SDK's `ffglex::Scoped*` bindings clear to 0 on the way out instead of restoring, and
+v0.1.0 cleaned up by hand to 0 as well: it left blending and depth testing off, unit 0
+active with nothing bound, no program and no VAO, and a changed viewport; `InitGL` unbound
+the host's texture and forced the unpack alignment to 4. A host that draws next with what it
+last set gets ours. `HostState` in `Render.cpp` now reads what `Draw` is about to change
+(both framebuffers, the program, the VAO, the active unit and unit 0's texture, the
+viewport, blend and depth) and puts it back; `InitGL` restores the texture binding and
+unpack alignment around the font upload. `gttest --glstate` sets a host state that is not
+all zeros and checks it after `InitGL` and after a draw; it is in ctest too.
+
+## Nothing slow, and no shell, in a constructor
+
+Arena 7.29 builds a new instance while another thread deinitialises the plugin, and a slow
+constructor is overtaken. The Arena preset installer runs in the constructor and logs
+through `presetLog`, which calls `diag::init()` and so can open the log from the very first
+constructor in Arena. Diag used to make its folder with `std::system( "mkdir -p '…'" )`: a
+shell spawned inside the host, milliseconds where a constructor must take microseconds, and
+broken by a quote in the path. It is now mkdir(2), a component at a time. Keep it that way:
+nothing a constructor can reach may spawn a process.
+
+## Resolume's own preset menu
+
+From v0.1.1 the plugin carries sixteen presets for Resolume's own menu, compiled in and
+written into `Documents/Resolume <Edition>/Presets/Sources/SW Graticule/` by the first
+instance in Arena or Avenue, before Resolume reads that folder. The kit is stoatworks-backend's
+`resolume-presets` (`arena_presets.py harvest|build|check|shots`); `source/ArenaPresets.{h,cpp}`
+and `cmake/ArenaPresets.cmake` are vendored by its `sync.sh` and never edited here. The
+installer runs once per process, only in Arena or Avenue, never deletes, never overwrites a
+file it did not write, and leaves an edited or deleted preset alone, by a ledger in
+Application Support / `%APPDATA%`. `STOATWORKS_ARENA_PRESETS=off` stops it.
+
+Workflow: change `source/Presets.h` or `presets/arena-extra.json` →
+`tools/arena_presets_table.py` → `arena_presets.py build .` → rebuild → restart Arena →
+`arena_presets.py check .`. verify.sh checks the two generated files are current.
+
+- **The thirteen factory rows set Preset and all seventeen columns.** That works here, and
+  not in cogwheel, because a preset is an override: a covered control moving never drops
+  the dropdown to Custom, so the order Arena pushes values in does not matter, and the
+  inspector ends up telling the truth. The three extras (Grey ramp, Grey legal 11-step,
+  LED 500 mm P1-9) set Preset to Custom and the seventeen columns. Everything outside the
+  table (Origin X/Y, colours, widths, decorations, Solid, burn-in) is `keep`.
+- **Arena drops full stops and commas from a preset's file name**, and it lists a preset by
+  its file name. `tools/arena_presets_table.py` writes a decimal point as a hyphen, so the
+  menu shows "LED 500 mm P2-6", "P2-9", "P3-9", "LED 1000 mm P2-6" and "P1-9" rather than
+  "P26"; the Preset choice each sets keeps the plugin's "P2.6". "75% bars" is fine.
+- **Arena keeps a control by NAME**, and FFGL cuts a name at 16 characters. See the ground
+  rules: a rename after a release breaks saved compositions and now presets too.
+- **The demo cannot link the installer**: `demo/wasm/arena_presets_stub.cpp` stands in for
+  `ArenaPresets.cpp`, and `demo/tools/check_shaders.py` exempts it from the wasm manifest.
+
+Checked in Arena 7.29 on macOS (`arena_presets.py check`): all sixteen listed, each applying
+exactly what `arena.json` asks for. On Windows: WINDOWS_PENDING.
+
 ## The browser demo (2026-10-20)
 
 `demo/` is <https://graticule-demo.stoatworks-labs.com>, built to the fleet's
@@ -50,7 +139,8 @@ field were left to the release.
 - **`graticule-core.wasm` is the plugin's C++, unmodified**: Graticule.cpp, Render,
   Shaders, Bars, Font, Clock and Diag, with the SDK's CFFGLPluginManager / CFFGLPlugin,
   FFGLLog, FFGLShader and FFGLUtilities. Left out: SourcePlugin.cpp (the registration and
-  build stamp), so also FFGL.cpp (plugMain) and CFFGLPluginInfo. `-D__linux__` goes only
+  build stamp), so also FFGL.cpp (plugMain) and CFFGLPluginInfo; and since 0.1.1
+  ArenaPresets.cpp, replaced by `demo/wasm/arena_presets_stub.cpp`. `-D__linux__` goes only
   to the files that include the SDK (Graticule, Render, Bars through Controls.h, the
   SDK's own, glue.cpp). Committed, with `demo/wasm/inputs.sha256` pinning every input;
   rebuild with `demo/tools/build-wasm.sh`. **Nothing is ported to JavaScript.**
@@ -127,7 +217,8 @@ field were left to the release.
   counts want typing, not sliding.
 - Resolume's `SetTime` is in **milliseconds**. `Clock` measures the unit rather than
   assuming it; the harness forces seconds.
-- Factory presets are an **override**, not a write — Resolume ignores value events.
+- Factory presets are an **override**, not a write — Resolume does not reliably consume
+  value events (Arena 7.29 does, but only on a layer that is rendering).
 - The four-character plugin id must be unique across the fleet. `GT01` is this one.
 - **Every parameter name must be unique**, because `gttest --set` and the sweep find
   parameters by name. The alignment chart's switches are "Centre Marks" and "Diagonal

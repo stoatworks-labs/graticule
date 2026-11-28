@@ -25,6 +25,47 @@ void SetF3( GLuint program, const char* name, const float* v )
 {
 	glUniform3f( glGetUniformLocation( program, name ), v[ 0 ], v[ 1 ], v[ 2 ] );
 }
+
+/// Everything Draw changes, as the host had it, so it can be handed back.
+/// Read with glGet rather than assumed: the host's blend, its active texture
+/// unit and what it had bound there are its own business, and a plugin that
+/// leaves blending off or unit 0 active breaks whatever the host draws next.
+struct HostState
+{
+	GLint     drawFbo = 0, readFbo = 0, program = 0, vao = 0, activeUnit = GL_TEXTURE0, unit0Texture = 0;
+	GLint     viewport[ 4 ] = { 0, 0, 0, 0 };
+	GLboolean blend = GL_FALSE, depth = GL_FALSE;
+
+	void Save()
+	{
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFbo );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &vao );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &activeUnit );
+		glActiveTexture( GL_TEXTURE0 );
+		glGetIntegerv( GL_TEXTURE_BINDING_2D, &unit0Texture );
+		glGetIntegerv( GL_VIEWPORT, viewport );
+		blend = glIsEnabled( GL_BLEND );
+		depth = glIsEnabled( GL_DEPTH_TEST );
+	}
+
+	void Restore() const
+	{
+		glBindVertexArray( static_cast< GLuint >( vao ) );
+		glActiveTexture( GL_TEXTURE0 );
+		glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( unit0Texture ) );
+		glActiveTexture( static_cast< GLenum >( activeUnit ) );
+		glUseProgram( static_cast< GLuint >( program ) );
+		glViewport( viewport[ 0 ], viewport[ 1 ], viewport[ 2 ], viewport[ 3 ] );
+		if( blend )
+			glEnable( GL_BLEND );
+		if( depth )
+			glEnable( GL_DEPTH_TEST );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, static_cast< GLuint >( drawFbo ) );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, static_cast< GLuint >( readFbo ) );
+	}
+};
 } // namespace
 
 bool Renderer::InitGL()
@@ -49,18 +90,23 @@ bool Renderer::InitGL()
 	while( glGetError() != GL_NO_ERROR )
 	{
 	}
+	// The upload binds on whichever unit the host left active, so what the
+	// host had bound there, and its unpack alignment, are put back after.
+	GLint hostTexture = 0, hostAlignment = 4;
+	glGetIntegerv( GL_TEXTURE_BINDING_2D, &hostTexture );
+	glGetIntegerv( GL_UNPACK_ALIGNMENT, &hostAlignment );
 	const std::vector< uint8_t > pixels = font::Texture();
 	glGenTextures( 1, &mFont );
 	glBindTexture( GL_TEXTURE_2D, mFont );
 	glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
 	glTexImage2D( GL_TEXTURE_2D, 0, GL_R8, font::kTextureWidth, font::kTextureHeight, 0, GL_RED, GL_UNSIGNED_BYTE,
 				  pixels.data() );
-	glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, hostAlignment );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
-	glBindTexture( GL_TEXTURE_2D, 0 );
+	glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( hostTexture ) );
 
 	const GLenum err = glGetError();
 	if( err != GL_NO_ERROR )
@@ -94,6 +140,9 @@ void Renderer::Draw( const Frame& f, GLuint hostFBO )
 {
 	if( !mReady || f.width <= 0 || f.height <= 0 )
 		return;
+
+	HostState host;
+	host.Save();
 
 	glBindFramebuffer( GL_FRAMEBUFFER, hostFBO );
 	glViewport( 0, 0, f.width, f.height );
@@ -202,10 +251,8 @@ void Renderer::Draw( const Frame& f, GLuint hostFBO )
 	glBindVertexArray( mVao );
 	glDrawArrays( GL_TRIANGLES, 0, 3 );
 
-	// ---- hand the context back -------------------------------------------
-	glBindVertexArray( 0 );
-	glBindTexture( GL_TEXTURE_2D, 0 );
-	glUseProgram( 0 );
+	// ---- hand the context back, as the host had it ------------------------
+	host.Restore();
 }
 
 } // namespace graticule

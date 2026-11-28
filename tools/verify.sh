@@ -10,6 +10,9 @@
 #                 and the sources its committed WebAssembly was built from
 #   suites        the font, the colours, the RP 219 geometry against ffmpeg's
 #                 measurement, the defaults, the names, and the pixels
+#   pipe          the raw frame format the video is rendered through
+#   host          an instant drawn several times is one frame, and the host's
+#                 GL state is handed back as it was found
 #   presets       is every preset row the right width and kind
 #   sweep         does every control change the picture
 #   registration  does the bundle contain a plugin at all -- a file-scope
@@ -217,6 +220,40 @@ status=${PIPESTATUS[0]}
 if [ "$status" -eq 1 ]; then pass "a closed stdout ends the run with exit 1, not SIGPIPE"; else fail "a closed stdout gave exit $status, not 1"; fi
 rm -rf "$pipedir"
 
+#---------------------------------------------------------------------------
+# What a real host does to the plugin that no picture test does.
+#
+# --repeat: Resolume draws each instant two or more times -- the preview, the
+# output, the thumbnails -- calling SetTime with the same time before each
+# (measured in Arena 7.29 across the fleet). v0.1.0 counted every draw as a
+# frame, so the Frame Counter ran two or three times fast, and by however many
+# monitors were showing the clip, and a latency read off it in frames came out
+# that many times too long. Twelve frames of the marker and the counter drawn
+# once each must be byte-identical to the same twelve drawn three times each.
+#
+# --glstate: the host's blend, texture units, program, VAO, framebuffers and
+# viewport are handed back as they were found, after InitGL and after a draw.
+# v0.1.0 left blending and depth testing off, unit 0 active with nothing bound,
+# no program and no VAO.
+#---------------------------------------------------------------------------
+step "host"
+repdir=$(mktemp -d)
+for n in 1 3; do
+	"$BUILD/gttest" --pipe --size 160x90 --frames 12 --repeat "$n" \
+		--set "Marker=1" --set "Frame Counter=1" > "$repdir/x$n" 2>/dev/null
+done
+if [ -s "$repdir/x1" ] && cmp -s "$repdir/x1" "$repdir/x3"; then
+	pass "each frame drawn three times is byte-identical to each drawn once (marker, frame counter)"
+else
+	fail "drawing each frame three times changes the picture -- the counter or the marker steps per draw, not per frame"
+fi
+rm -rf "$repdir"
+if "$BUILD/gttest" --glstate >/dev/null 2>&1; then
+	pass "gttest --glstate (the host's GL state handed back as found)"
+else
+	fail "gttest --glstate -- run it to see which state the plugin leaves changed"
+fi
+
 step "presets"
 if python3 tools/check_presets.py >/dev/null 2>&1; then pass "every row the right width and kind"; else fail "tools/check_presets.py"; fi
 
@@ -275,6 +312,30 @@ if [ "$(uname)" = "Darwin" ] && [ -d "$BUNDLE" ]; then
 	else
 		printf '   skipped: oxbow not built at %s\n' "$OXBOW"
 	fi
+fi
+
+# ---------------------------------------------------------------------------
+# Resolume's own preset menu.
+#
+# presets/arena.json is generated from source/Presets.h by
+# tools/arena_presets_table.py, and the XML CMake compiles in is built from
+# presets/arena.json by stoatworks-backend/resolume-presets. Both must be
+# current. The kit lives outside this repo, so a machine without the backend
+# checkout skips that half.
+# ---------------------------------------------------------------------------
+step "Arena presets: Resolume's own menu matches the Preset control"
+if python3 tools/arena_presets_table.py --check >/dev/null; then
+	pass "presets/arena.json agrees with source/Presets.h"
+else
+	fail "presets/arena.json is stale against source/Presets.h: run tools/arena_presets_table.py"
+fi
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [ ! -f "$KIT" ]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	pass "presets/arena/**.xml agrees with presets/arena.json"
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
 fi
 
 printf '\n'

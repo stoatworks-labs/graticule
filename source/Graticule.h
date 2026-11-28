@@ -76,7 +76,11 @@ private:
 	int         mInstanceId = 0;
 	std::string mTag;
 
+	/// Frames, not draws: Resolume draws each instant more than once, and only
+	/// a draw the clock calls a new instant counts (Clock::Tick). `mShown` is
+	/// the number the frame counter writes, held through the repeats.
 	long   mFrame        = 0;
+	long   mShown        = 0;
 	bool   mGlReady      = false;
 	bool   mHostTimeSeen = false;
 	double mHostTime     = 0.0;

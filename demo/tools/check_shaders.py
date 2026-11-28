@@ -320,10 +320,12 @@ def check_wasm():
         problems += 1
 
     # A source file added to source/ since the build is an input the build
-    # never saw: every header, and every .cpp but the registration.
+    # never saw: every header, and every .cpp but the registration and the
+    # Arena preset installer (the demo links demo/wasm/arena_presets_stub.cpp
+    # in its place: a browser has no Resolume preset folder).
     for name in sorted(os.listdir(os.path.join(REPO, "source"))):
         path = f"source/{name}"
-        if name == "SourcePlugin.cpp" or path in recorded:
+        if name in ("SourcePlugin.cpp", "ArenaPresets.cpp") or path in recorded:
             continue
         if name.endswith(".h") or name.endswith(".cpp"):
             print(f"FAIL  {path} is newer than the .wasm's manifest -- rebuild")

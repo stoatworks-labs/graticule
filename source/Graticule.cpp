@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "ArenaPresets.h"
 #include "Bars.h"
 #include "Diag.h"
 #include "Font.h"
@@ -16,6 +17,18 @@ namespace graticule
 static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount,
 			   "the About block's size changed with the generated header -- "
 			   "add or remove a PT_ABOUT_BUTTON_n to match" );
+
+namespace
+{
+// The preset installer logs from the constructor, before InitGL has opened the
+// log; diag::init is idempotent, so open it here rather than lose those lines.
+void presetLog( const std::string& message )
+{
+	graticule::diag::init();
+	graticule::diag::info( message );
+}
+} // namespace
+
 
 namespace
 {
@@ -220,6 +233,10 @@ GraticulePlugin::GraticulePlugin()
 			SetParamInfo( aboutId++, b.label, FF_TYPE_EVENT, false );
 	}
 	group( PT_ABOUT_TEXT, PT_COUNT - 1, "About" );
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 FFResult GraticulePlugin::InitGL( const FFGLViewportStruct* vp )
@@ -530,7 +547,11 @@ FFResult GraticulePlugin::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	if( pGL == nullptr || !mGlReady )
 		return FF_FAIL;
 
-	mClock.Tick( mHostTime, mHostTimeSeen );
+	// A repeat (the preview, the output and a thumbnail of one instant) is
+	// drawn at the same time and the same frame number as the draw before it,
+	// so the counter counts the composition's frames rather than Resolume's
+	// draws of them, and every screen showing the clip reads the same number.
+	const bool newInstant = mClock.Tick( mHostTime, mHostTimeSeen );
 	diag::stateChanged( mTag + "clock", mTag + "host clock is " + mClock.Unit() );
 
 	const int width  = static_cast< int >( currentViewport.width );
@@ -538,8 +559,9 @@ FFResult GraticulePlugin::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	if( width <= 0 || height <= 0 )
 		return FF_SUCCESS;
 
-	const Frame frame = BuildFrame( width, height, mClock.Seconds(), mFrame );
-	++mFrame;
+	if( newInstant )
+		mShown = mFrame++;
+	const Frame frame = BuildFrame( width, height, mClock.Seconds(), mShown );
 
 	diag::stateChanged( mTag + "draw", mTag + "drawing " + PatternName( static_cast< Pattern >( frame.pattern ) ) + " at " +
 										   std::to_string( width ) + "x" + std::to_string( height ) +
