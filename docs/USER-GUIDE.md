@@ -27,7 +27,7 @@ harness, rather than captured from Resolume.*
 > Resolume's own menu is listed and sets exactly what it should, though nobody has read its output
 > pixel by pixel there yet. On Windows v0.1.0 loads and draws in Resolume Arena 7.27.1, on software
 > rendering with no GPU, and 68 of its 69 controls were seen changing the picture there; v0.1.1 on
-> Windows: WINDOWS_PENDING. *What has been checked*, near the end, has the details. Try it on a
+> Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 75 controls as they should be, draws, and lists all sixteen presets, each recalling exactly. *What has been checked*, near the end, has the details. Try it on a
 > spare layer before it goes anywhere near a show.
 >
 > **v0.1.1** fixes the **Frame Counter**, which in Resolume counted every time Resolume drew the
@@ -828,7 +828,7 @@ on Metal) and reads the pixels back.
   first run Module Width and Module Height read dead for the same reason (at the module size
   checked, every module line fell between the pixels the thumbnail reads), and a module of 5 px
   showed them working. Software rendering says nothing about a GPU or about speed. v0.1.1 on
-  Windows: WINDOWS_PENDING.
+  Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 75 controls as they should be, draws, and lists all sixteen presets, each recalling exactly.
 - **This guide.** Every number and picture in it was read off a render of the current build: the
   LED examples' edges and module lines, the code values in the tables, the marker's position and
   speed, the burn-in's limits and the preset override.

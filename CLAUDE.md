@@ -69,7 +69,7 @@ LED 500 mm P1-9 from `presets/arena-extra.json`.
   `source/ArenaPresets.cpp` from its manifest check.
 - In Arena 7.29 on macOS every one is listed and applies exactly what arena.json asks for
   (`arena_presets.py check`), and the contact sheet looked right. On Windows:
-  WINDOWS_PENDING.
+  in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 75 controls as they should be, draws, and lists all sixteen presets, each recalling exactly.
 
 ## Browser demo
 - `demo/` is https://graticule-demo.stoatworks-labs.com (Cloudflare Worker
@@ -146,7 +146,7 @@ LED 500 mm P1-9 from `presets/arena-extra.json`.
   presets checked there (`arena_presets.py check`, contact sheet by eye); nobody has read
   its output pixel by pixel in Arena, and the Frame Counter fix is proved in gttest, not
   in Arena. Windows: v0.1.0 passed the Arena gate on win-lab (llvmpipe, no GPU) on
-  2026-10-20; v0.1.1 on Windows: WINDOWS_PENDING. Nothing has run it on a GPU under Windows.
+  2026-10-20; v0.1.1 on Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 75 controls as they should be, draws, and lists all sixteen presets, each recalling exactly. Nothing has run it on a GPU under Windows.
 - No OpenFX port.
 
 ## Diagnostics

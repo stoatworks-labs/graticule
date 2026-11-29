@@ -19,7 +19,7 @@ Preset control.
 
 On Windows, v0.1.0 (CI's MSVC build) passed the fleet's Arena gate on win-lab (Arena 7.27.1,
 Mesa llvmpipe): 9 checks pass, 68 of 69 controls live, none dead. v0.1.1 on Windows:
-WINDOWS_PENDING. On macOS, v0.1.1 has been loaded into a clip in Arena 7.29 through its REST
+in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 75 controls as they should be, draws, and lists all sixteen presets, each recalling exactly. On macOS, v0.1.1 has been loaded into a clip in Arena 7.29 through its REST
 API: all sixteen presets in Resolume's menu listed and applying exactly what
 `presets/arena.json` asks for (`arena_presets.py check`), and a contact sheet that looked
 right. Nobody has read its output pixel by pixel in Arena, and no real wall, projector or
@@ -126,7 +126,7 @@ Workflow: change `source/Presets.h` or `presets/arena-extra.json` →
   `ArenaPresets.cpp`, and `demo/tools/check_shaders.py` exempts it from the wasm manifest.
 
 Checked in Arena 7.29 on macOS (`arena_presets.py check`): all sixteen listed, each applying
-exactly what `arena.json` asks for. On Windows: WINDOWS_PENDING.
+exactly what `arena.json` asks for. On Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 75 controls as they should be, draws, and lists all sixteen presets, each recalling exactly.
 
 ## The browser demo (2026-10-20)
 

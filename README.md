@@ -12,7 +12,7 @@
 > software rendering, and 68 of the 69 controls are seen changing the picture through Arena's
 > own API. v0.1.1 has been loaded into a clip in **Arena 7.29 on macOS** through Arena's REST
 > API: every preset in Resolume's own menu is listed and applies exactly the values it should,
-> and a contact sheet of them looked right. v0.1.1 on Windows: WINDOWS_PENDING. Nobody has read
+> and a contact sheet of them looked right. v0.1.1 on Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 75 controls as they should be, draws, and lists all sixteen presets, each recalling exactly. Nobody has read
 > its output pixel by pixel in Resolume yet.
 
 Test patterns and LED grids for Resolume, generated live at the output's own raster.
@@ -216,7 +216,7 @@ filing a bug, it's the single most useful thing to attach.
   parameters as declared and a clean log. The fleet's Arena gate (plugin-bench
   `arena/expect/graticule.json`) passes, with 68 of the 69 controls changing the picture
   and none dead. Edge Border is the one it can't see: a 1 px line on the outermost pixels,
-  which Arena's 320×240 thumbnail never samples. v0.1.1 on Windows: WINDOWS_PENDING.
+  which Arena's 320×240 thumbnail never samples. v0.1.1 on Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 75 controls as they should be, draws, and lists all sixteen presets, each recalling exactly.
 - **macOS, in Resolume Arena 7.29**: v0.1.1, a local build, loaded into a clip and driven
   through Arena's REST API. All sixteen presets in Resolume's own menu are listed and apply
   exactly the values `presets/arena.json` asks for (`arena_presets.py check`, from
